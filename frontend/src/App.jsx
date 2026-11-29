@@ -91,10 +91,15 @@ export default function App() {
     setActionType(null);
   };
 
+  const [submitting, setSubmitting] = useState(false);
   const handlePaperworkSubmit = async (e) => {
-    e.preventDefault();
-    const newStatus = actionType === 'BUY' ? 'sold' : 'rented';
-    setPaperworkError('');
+  e.preventDefault();
+
+  if (submitting) return;
+
+  setSubmitting(true);
+  const newStatus = actionType === 'BUY' ? 'sold' : 'rented';
+  setPaperworkError('');
 
     try {
       const res = await fetch(`${API_BASE}/api/cars/${encodeURIComponent(selectedCar.vin)}/`, {
@@ -112,6 +117,9 @@ export default function App() {
       console.error('Backend update failed:', err);
       setPaperworkError(`Could not complete the transaction. ${err.message}`);
     }
+    finally {
+    setSubmitting(false);
+  }
   };
 
   const handleTestDriveSubmit = (e) => {
