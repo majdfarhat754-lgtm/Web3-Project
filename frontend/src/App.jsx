@@ -571,14 +571,15 @@ export default function App() {
                     type="button"
                     onClick={closeModal}
                     className="px-4 py-2 text-sm text-slate-600 cursor-pointer"
-                  >
+                  > 
                     Cancel
                   </button>
                   <button
-                    type="submit"
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-lg cursor-pointer"
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-5 py-2.5 rounded-lg"
                   >
-                    Submit Paperwork
+                  {submitting ? 'Submitting...' : 'Submit Paperwork'}
                   </button>
                 </div>
               </form>
