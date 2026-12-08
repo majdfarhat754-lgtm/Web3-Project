@@ -1,6 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ReceiptModal from './ReceiptModal.jsx';
 
 const API_BASE = 'http://127.0.0.1:8000';
+
+const readJsonResponse = async (response, endpoint) => {
+  const body = await response.text();
+  try {
+    return body ? JSON.parse(body) : {};
+  } catch {
+    const isHtml =
+      response.headers.get('content-type')?.includes('text/html') ||
+      body.trimStart().startsWith('<');
+    const detail = isHtml
+      ? 'the server returned an HTML error page; check the Django console for its traceback'
+      : 'the server returned an invalid JSON response';
+    throw new Error(`${endpoint} returned HTTP ${response.status}: ${detail}.`);
+  }
+};
 
 export default function App() {
   const [cars, setCars] = useState([]);
@@ -11,11 +27,13 @@ export default function App() {
 
   const [selectedCar, setSelectedCar] = useState(null);
   const [actionType, setActionType] = useState(null);
-  const [paperworkSubmitted, setPaperworkSubmitted] = useState(false);
   const [paperworkError, setPaperworkError] = useState('');
+  const [isSubmittingPaperwork, setIsSubmittingPaperwork] = useState(false);
+  const [receipt, setReceipt] = useState(null);
   const [paperworkForm, setPaperworkForm] = useState({
     fullName: '',
     phone: '',
+    email: '',
     licenseOrId: '',
     address: '',
     paymentMethod: 'Bank Transfer',
@@ -72,11 +90,11 @@ export default function App() {
   const openModal = (car, type) => {
     setSelectedCar(car);
     setActionType(type);
-    setPaperworkSubmitted(false);
     setPaperworkError('');
     setPaperworkForm({
       fullName: '',
       phone: '',
+      email: '',
       licenseOrId: '',
       address: '',
       paymentMethod: 'Bank Transfer',
@@ -91,35 +109,88 @@ export default function App() {
     setActionType(null);
   };
 
-  const [submitting, setSubmitting] = useState(false);
+  const getOrCreateCustomer = async () => {
+    const lookupEndpoint = '/api/lookup_customer/';
+    const lookupResponse = await fetch(
+      `${API_BASE}${lookupEndpoint}?email=${encodeURIComponent(paperworkForm.email.trim())}`
+    );
+    const lookupData = await readJsonResponse(lookupResponse, lookupEndpoint);
+    if (lookupResponse.ok) return lookupData;
+    if (lookupResponse.status !== 404) {
+      throw new Error(
+        `${lookupEndpoint} failed (HTTP ${lookupResponse.status}): ${JSON.stringify(lookupData)}`
+      );
+    }
+
+    const nameParts = paperworkForm.fullName.trim().split(/\s+/);
+    const customerEndpoint = '/api/customers/';
+    const customerResponse = await fetch(`${API_BASE}${customerEndpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first_name: nameParts[0],
+        last_name: nameParts.slice(1).join(' ') || nameParts[0],
+        phone: paperworkForm.phone,
+        email: paperworkForm.email.trim(),
+        address: paperworkForm.address,
+      }),
+    });
+    const customer = await readJsonResponse(customerResponse, customerEndpoint);
+    if (!customerResponse.ok) {
+      throw new Error(
+        `${customerEndpoint} failed (HTTP ${customerResponse.status}): ${JSON.stringify(customer)}`
+      );
+    }
+    return customer;
+  };
+
   const handlePaperworkSubmit = async (e) => {
-  e.preventDefault();
-
-  if (submitting) return;
-
-  setSubmitting(true);
-  const newStatus = actionType === 'BUY' ? 'sold' : 'rented';
-  setPaperworkError('');
+    e.preventDefault();
+    setPaperworkError('');
+    setIsSubmittingPaperwork(true);
 
     try {
-      const res = await fetch(`${API_BASE}/api/cars/${encodeURIComponent(selectedCar.vin)}/`, {
-        method: 'PATCH',
+      const customer = await getOrCreateCustomer();
+      const isSale = actionType === 'BUY';
+      const transactionData = {
+        car: selectedCar.vin,
+        customer: customer.customer_id,
+        payment_method: paperworkForm.paymentMethod,
+      };
+      if (!isSale) {
+        const startDate = new Date(`${paperworkForm.pickupDate}T00:00:00Z`);
+        const endDate = new Date(startDate);
+        endDate.setUTCDate(endDate.getUTCDate() + Number(paperworkForm.rentalDays));
+        transactionData.start_date = paperworkForm.pickupDate;
+        transactionData.end_date = endDate.toISOString().slice(0, 10);
+      }
+
+      const transactionEndpoint = `/api/${isSale ? 'sales' : 'rentals'}/`;
+      const res = await fetch(`${API_BASE}${transactionEndpoint}`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify(transactionData),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const updatedCar = await res.json();
-      setCars((prev) =>
-        prev.map((car) => (car.vin === selectedCar.vin ? updatedCar : car))
-      );
-      setPaperworkSubmitted(true);
+      const responseData = await readJsonResponse(res, transactionEndpoint);
+      if (!res.ok) {
+        throw new Error(
+          `${transactionEndpoint} failed (HTTP ${res.status}): ${JSON.stringify(responseData)}`
+        );
+      }
+      setCars((prev) => prev.map((car) => (
+        car.vin === selectedCar.vin
+          ? { ...car, status: isSale ? 'sold' : 'rented' }
+          : car
+      )));
+      setSelectedCar(null);
+      setActionType(null);
+      setReceipt(responseData);
     } catch (err) {
-      console.error('Backend update failed:', err);
+      console.error('Transaction submission failed:', err);
       setPaperworkError(`Could not complete the transaction. ${err.message}`);
+    } finally {
+      setIsSubmittingPaperwork(false);
     }
-    finally {
-    setSubmitting(false);
-  }
   };
 
   const handleTestDriveSubmit = (e) => {
@@ -149,6 +220,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />
       {/* 1. WELCOME HERO SEGMENT */}
       <header className="bg-slate-950 text-white">
         <div className="max-w-6xl mx-auto px-6 py-24 text-center flex flex-col items-center">
@@ -431,22 +503,7 @@ export default function App() {
               )}
             </div>
 
-            {paperworkSubmitted ? (
-              <div className="text-center py-6 space-y-4">
-                <h4 className="text-lg font-bold text-emerald-700">Paperwork Submitted!</h4>
-                <p className="text-sm text-slate-600">
-                  The {selectedCar.year} {selectedCar.make} {selectedCar.model} has been marked as{' '}
-                  <strong>{actionType === 'BUY' ? 'SOLD' : 'RENTED'}</strong>.
-                </p>
-                <button
-                  onClick={closeModal}
-                  className="bg-slate-900 text-white text-sm font-medium px-6 py-2.5 rounded-lg cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handlePaperworkSubmit} className="space-y-4">
+            <form onSubmit={handlePaperworkSubmit} className="space-y-4">
                 {paperworkError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">
                     {paperworkError}
@@ -476,6 +533,18 @@ export default function App() {
                       onChange={(e) =>
                         setPaperworkForm({ ...paperworkForm, licenseOrId: e.target.value })
                       }
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={paperworkForm.email}
+                      onChange={(e) => setPaperworkForm({ ...paperworkForm, email: e.target.value })}
                       className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                     />
                   </div>
@@ -552,6 +621,22 @@ export default function App() {
                         className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                       />
                     </div>
+                    <div className="col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                        Payment Method
+                      </label>
+                      <select
+                        value={paperworkForm.paymentMethod}
+                        onChange={(e) =>
+                          setPaperworkForm({ ...paperworkForm, paymentMethod: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                      >
+                        <option>Bank Transfer</option>
+                        <option>Cash at Dealership</option>
+                        <option>Credit Card</option>
+                      </select>
+                    </div>
                   </div>
                 )}
                 <label className="flex items-start gap-2 text-xs text-slate-600">
@@ -570,20 +655,18 @@ export default function App() {
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="px-4 py-2 text-sm text-slate-600 cursor-pointer"
-                  > 
+                    className="px-4 py-2 text-sm text-slate-600 cursor-pointer">
                     Cancel
                   </button>
                   <button
-                  type="submit"
-                  disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-5 py-2.5 rounded-lg"
+                    type="submit"
+                    disabled={isSubmittingPaperwork}
+                    className="bg-blue-600 hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60 text-white text-sm font-medium px-5 py-2.5 rounded-lg cursor-pointer"
                   >
-                  {submitting ? 'Submitting...' : 'Submit Paperwork'}
+                    {isSubmittingPaperwork ? 'Submitting...' : 'Submit Paperwork'}
                   </button>
                 </div>
-              </form>
-            )}
+            </form>
           </div>
         </div>
       )}

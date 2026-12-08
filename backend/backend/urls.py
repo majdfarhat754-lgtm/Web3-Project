@@ -4,7 +4,15 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
-from dealership.views import CarViewSet, CustomerViewSet, SaleViewSet, RentalViewSet, lookup_customer
+from dealership.views import (
+    CarViewSet,
+    CustomerViewSet,
+    SaleViewSet,
+    RentalViewSet,
+    create_receipt,
+    lookup_customer,
+    receipt_detail,
+)
 
 router = DefaultRouter()
 router.register(r'cars', CarViewSet)
@@ -15,6 +23,8 @@ router.register(r'rentals', RentalViewSet)
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)),
+    path('api/receipts/', create_receipt, name='receipt-create'),
+    path('api/receipts/<str:receipt_number>/', receipt_detail, name='receipt-detail'),
     path('api/lookup_customer/', lookup_customer, name='lookup_customer'),
 ]
 

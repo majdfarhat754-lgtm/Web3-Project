@@ -110,3 +110,22 @@ code {
   background: var(--code-bg);
 }
 @import "tailwindcss";
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: white !important;
+  }
+
+  body > :not(.receipt-portal-root) {
+    display: none !important;
+  }
+
+  .receipt-portal-root {
+    position: static !important;
+    width: 100% !important;
+  }
+}
