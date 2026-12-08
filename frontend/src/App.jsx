@@ -655,8 +655,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="px-4 py-2 text-sm text-slate-600 cursor-pointer"
-                  >
+                    className="px-4 py-2 text-sm text-slate-600 cursor-pointer">
                     Cancel
                   </button>
                   <button
