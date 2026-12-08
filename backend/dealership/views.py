@@ -1,9 +1,17 @@
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from cars.models import Car
-from .models import Customer, Sale, Rental
-from .serializers import CarSerializer, CustomerSerializer, SaleSerializer, RentalSerializer
+from .models import Customer, Sale, Rental, Receipt
+from .serializers import (
+    CarSerializer,
+    CustomerSerializer,
+    SaleSerializer,
+    RentalSerializer,
+    ReceiptSerializer,
+)
 
 class CarViewSet(viewsets.ModelViewSet):
     queryset = Car.objects.all()
@@ -17,9 +25,41 @@ class SaleViewSet(viewsets.ModelViewSet):
     queryset = Sale.objects.all()
     serializer_class = SaleSerializer
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            sale = serializer.save()
+            receipt = Receipt.create_for_sale(sale)
+        return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
 class RentalViewSet(viewsets.ModelViewSet):
     queryset = Rental.objects.all()
     serializer_class = RentalSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            rental = serializer.save()
+            receipt = Receipt.create_for_rental(rental)
+        return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+def create_receipt(request):
+    serializer = ReceiptSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    receipt = serializer.save()
+    return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+def receipt_detail(request, receipt_number):
+    receipt = get_object_or_404(Receipt, receipt_number=receipt_number)
+    return Response(ReceiptSerializer(receipt).data)
+
 
 @api_view(['GET'])
 def lookup_customer(request):
