@@ -12,6 +12,7 @@ from dealership.views import (
     create_receipt,
     lookup_customer,
     receipt_detail,
+    TestDriveListCreateView,
 )
 
 router = DefaultRouter()
@@ -26,6 +27,7 @@ urlpatterns = [
     path('api/receipts/', create_receipt, name='receipt-create'),
     path('api/receipts/<str:receipt_number>/', receipt_detail, name='receipt-detail'),
     path('api/lookup_customer/', lookup_customer, name='lookup_customer'),
+    path('api/test-drives/', TestDriveListCreateView.as_view(), name='test-drive-list-create'),
 ]
 
 if settings.DEBUG:

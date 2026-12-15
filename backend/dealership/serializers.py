@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from cars.models import Car
-from .models import Dealership, Customer, Sale, Rental, Receipt
+from .models import Dealership, Customer, Sale, Rental, Receipt, TestDrive
 
 class CarSerializer(serializers.ModelSerializer):
     dealership_name = serializers.CharField(source='dealership.name', read_only=True)
@@ -82,3 +82,44 @@ class ReceiptSerializer(serializers.ModelSerializer):
         if sale:
             return Receipt.create_for_sale(sale)
         return Receipt.create_for_rental(validated_data['rental'])
+    
+    
+class TestDriveScheduleSerializer(serializers.ModelSerializer):
+    car_name = serializers.SerializerMethodField()
+    customer_name = serializers.SerializerMethodField()
+    customer_email = serializers.EmailField(source='customer.email', read_only=True)
+    customer_phone = serializers.CharField(source='customer.phone', read_only=True)
+    scheduled_date = serializers.SerializerMethodField()
+    scheduled_time = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+
+    def get_car_name(self, obj):
+        return str(obj.car)
+
+    def get_customer_name(self, obj):
+        return str(obj.customer)
+
+    def get_status(self, obj):
+        return 'Scheduled'
+
+    def get_scheduled_date(self, obj):
+        return obj.drive_date.strftime('%Y-%m-%d')
+
+    def get_scheduled_time(self, obj):
+        return obj.drive_date.strftime('%I:%M %p')
+
+    class Meta:
+        model = TestDrive
+        fields = [
+            'id',
+            'car',
+            'car_name',
+            'customer',
+            'customer_name',
+            'customer_email',
+            'customer_phone',
+            'drive_date',
+            'scheduled_date',
+            'scheduled_time',
+            'status',
+        ]

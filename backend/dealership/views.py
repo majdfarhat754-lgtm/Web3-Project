@@ -1,16 +1,17 @@
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, generics
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from cars.models import Car
-from .models import Customer, Sale, Rental, Receipt
+from .models import Customer, Sale, Rental, Receipt, TestDrive
 from .serializers import (
     CarSerializer,
     CustomerSerializer,
     SaleSerializer,
     RentalSerializer,
     ReceiptSerializer,
+    TestDriveScheduleSerializer,
 )
 
 class CarViewSet(viewsets.ModelViewSet):
@@ -71,3 +72,8 @@ def lookup_customer(request):
         return Response(CustomerSerializer(customer).data)
     except Customer.DoesNotExist:
         return Response({'found': False}, status=status.HTTP_404_NOT_FOUND)
+
+
+class TestDriveListCreateView(generics.ListCreateAPIView):
+    queryset = TestDrive.objects.select_related('car', 'customer').all().order_by('drive_date')
+    serializer_class = TestDriveScheduleSerializer
