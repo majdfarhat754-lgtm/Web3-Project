@@ -18,11 +18,20 @@ const readJsonResponse = async (response, endpoint) => {
   }
 };
 
+const initialFilters = {
+  status: 'AVAILABLE', query: '', model: '', min: '', max: '', sort: '',
+};
+
+const fieldStyle = 'mt-1.5 w-full min-w-0 h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none';
+
 export default function App() {
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('AVAILABLE');
+  const [filters, setFilters] = useState(initialFilters);
+  const updateFilter = ({ target: { name, value } }) =>
+    setFilters((previous) => ({ ...previous, [name]: value }));
+  const clearFilters = () => setFilters({ ...initialFilters, status: 'ALL' });
   const collectionRef = useRef(null);
 
   const [selectedCar, setSelectedCar] = useState(null);
@@ -209,10 +218,31 @@ export default function App() {
     }, 4000);
   };
 
-  const filteredCars = cars.filter((car) => {
-    if (filter === 'ALL') return true;
-    return String(car.status || '').toUpperCase() === filter;
+  const { status, query, model, min, max, sort } = filters;
+  const models = [...new Set(cars.map((car) => car.model))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+  const priceError = Number(min) < 0 || Number(max) < 0
+    ? 'Prices must be zero or higher.'
+    : min !== '' && max !== '' && Number(min) > Number(max)
+      ? 'Minimum price must be less than or equal to maximum price.'
+      : '';
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const filteredCars = priceError ? [] : cars.filter((car) => {
+    if (status !== 'ALL' && car.status.toUpperCase() !== status) return false;
+    if (model && car.model !== model) return false;
+    if (min !== '' && Number(car.price) < Number(min)) return false;
+    if (max !== '' && Number(car.price) > Number(max)) return false;
+    const details = [car.model, car.year, car.color].join(' ').toLowerCase();
+    return terms.every((term) => details.includes(term));
   });
+
+  if (sort) {
+    const direction = sort.endsWith('desc') ? -1 : 1;
+    filteredCars.sort((a, b) => direction * (sort.startsWith('price')
+      ? Number(a.price) - Number(b.price)
+      : a.model.localeCompare(b.model, undefined, { numeric: true })));
+  }
 
   const availableCars = cars.filter(
     (c) => String(c.status || '').toUpperCase() === 'AVAILABLE'
@@ -252,16 +282,20 @@ export default function App() {
 
       {/* 2. CAR COLLECTION FROM DATABASE */}
       <main ref={collectionRef} className="max-w-6xl mx-auto px-6 py-16">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">Our Vehicle Collection</h2>
             <p className="text-sm text-slate-600 mt-1">
-              Live vehicles from our dealership database
+              <span aria-live="polite">
+                {!loading && !error && !priceError && `Showing ${filteredCars.length} of ${cars.length} vehicles`}
+              </span>
             </p>
           </div>
           <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            aria-label="Availability"
+            name="status"
+            value={status}
+            onChange={updateFilter}
             className="bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-lg"
           >
             <option value="AVAILABLE">Available Stock</option>
@@ -270,6 +304,48 @@ export default function App() {
             <option value="RENTED">Rented</option>
           </select>
         </div>
+
+        <section aria-label="Inventory filters" className="mb-7 rounded-2xl border border-slate-200 bg-white p-5 text-sm font-medium text-slate-700">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-12">
+            <label className="col-span-2 lg:col-span-3">
+              Search vehicles
+              <input type="search" name="query" value={query} onChange={updateFilter}
+                placeholder="Model, year or color" className={fieldStyle} />
+            </label>
+            <label className="col-span-2 lg:col-span-2">
+              Model
+              <select name="model" value={model} onChange={updateFilter} className={fieldStyle}>
+                <option value="">All models</option>
+                {models.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+            {['min', 'max'].map((bound) => (
+              <label key={bound} className="lg:col-span-2">
+                {bound === 'min' ? 'Min price ($)' : 'Max price ($)'}
+                <input type="number" min="0" step="0.01" name={bound} value={filters[bound]}
+                  onChange={updateFilter} placeholder="Any" className={fieldStyle}
+                  aria-invalid={!!priceError} aria-describedby={priceError ? 'price-error' : undefined} />
+              </label>
+            ))}
+            <label className="col-span-2 lg:col-span-3">
+              Sort by
+              <select name="sort" value={sort} onChange={updateFilter} className={fieldStyle}>
+                <option value="">Default order</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+                <option value="model-asc">Model: A to Z</option>
+                <option value="model-desc">Model: Z to A</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs font-normal text-slate-500">Prices are purchase prices in USD.</span>
+            <button type="button" onClick={clearFilters} className="shrink-0 text-blue-600 hover:underline cursor-pointer">
+              Clear all filters
+            </button>
+          </div>
+          {priceError && <p id="price-error" role="alert" className="mt-3 text-red-700">{priceError}</p>}
+        </section>
 
         {loading && (
           <p className="text-center text-slate-500 py-12">Loading vehicles from database...</p>
@@ -281,16 +357,9 @@ export default function App() {
           </div>
         )}
 
-        {!loading && !error && filteredCars.length === 0 && (
+        {!loading && !error && !priceError && filteredCars.length === 0 && (
           <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-600">
-            No vehicles found for this filter. Try switching the dropdown to{' '}
-            <button
-              onClick={() => setFilter('ALL')}
-              className="text-blue-600 font-semibold underline cursor-pointer"
-            >
-              All Vehicles
-            </button>
-            .
+            No vehicles match your search. Try changing or clearing your filters.
           </div>
         )}
 
