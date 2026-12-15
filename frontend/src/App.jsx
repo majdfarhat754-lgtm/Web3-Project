@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReceiptModal from './ReceiptModal.jsx';
+import TestDriveSchedule from './TestDriveSchedule.jsx';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -56,10 +57,12 @@ export default function App() {
     fullName: '',
     phone: '',
     email: '',
+    address: '',
     preferredDate: '',
     preferredTime: '10:00 AM',
   });
   const [testDriveSuccess, setTestDriveSuccess] = useState(false);
+  const [testDriveRefresh, setTestDriveRefresh] = useState(0);
 
   const fetchCars = async () => {
     try {
@@ -202,20 +205,79 @@ export default function App() {
     }
   };
 
-  const handleTestDriveSubmit = (e) => {
+  const handleTestDriveSubmit = async (e) => {
     e.preventDefault();
-    setTestDriveSuccess(true);
-    setTimeout(() => {
-      setTestDriveSuccess(false);
+    try {
+      const lookupEndpoint = '/api/lookup_customer/';
+      const lookupResponse = await fetch(
+        `${API_BASE}${lookupEndpoint}?email=${encodeURIComponent(testDriveForm.email.trim())}`
+      );
+      const lookupData = await readJsonResponse(lookupResponse, lookupEndpoint);
+      let customer = lookupData;
+
+      if (lookupResponse.status === 404) {
+        const nameParts = testDriveForm.fullName.trim().split(/\s+/);
+        const customerEndpoint = '/api/customers/';
+        const customerResponse = await fetch(`${API_BASE}${customerEndpoint}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            first_name: nameParts[0],
+            last_name: nameParts.slice(1).join(' ') || nameParts[0],
+            phone: testDriveForm.phone,
+            email: testDriveForm.email.trim(),
+            address: testDriveForm.address.trim(),
+          }),
+        });
+        customer = await readJsonResponse(customerResponse, customerEndpoint);
+        if (!customerResponse.ok) {
+          throw new Error(
+            `${customerEndpoint} failed (HTTP ${customerResponse.status}): ${JSON.stringify(customer)}`
+          );
+        }
+      } else if (!lookupResponse.ok) {
+        throw new Error(
+          `${lookupEndpoint} failed (HTTP ${lookupResponse.status}): ${JSON.stringify(lookupData)}`
+        );
+      }
+
+      const [clockTime, meridiem] = testDriveForm.preferredTime.split(' ');
+      let [hours, minutes] = clockTime.split(':').map(Number);
+      if (meridiem === 'PM' && hours !== 12) hours += 12;
+      if (meridiem === 'AM' && hours === 12) hours = 0;
+      const driveDate = `${testDriveForm.preferredDate}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+
+      const endpoint = '/api/test-drives/';
+      const response = await fetch(`${API_BASE}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          car: testDriveForm.carId,
+          customer: customer.customer_id,
+          drive_date: driveDate,
+        }),
+      });
+      const data = await readJsonResponse(response, endpoint);
+      if (!response.ok) {
+        throw new Error(`${endpoint} failed (HTTP ${response.status}): ${JSON.stringify(data)}`);
+      }
+
+      setTestDriveSuccess(true);
       setTestDriveForm({
         carId: '',
         fullName: '',
         phone: '',
         email: '',
+        address: '',
         preferredDate: '',
         preferredTime: '10:00 AM',
       });
-    }, 4000);
+      setTestDriveRefresh((value) => value + 1);
+      setTimeout(() => setTestDriveSuccess(false), 4000);
+    } catch (err) {
+      console.error('Test drive submission failed:', err);
+      window.alert(`Could not schedule the test drive. ${err.message}`);
+    }
   };
 
   const { status, query, model, min, max, sort } = filters;
@@ -512,17 +574,59 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={testDriveForm.email}
+                    onChange={(e) => setTestDriveForm({ ...testDriveForm, email: e.target.value })}
+                    className="w-full bg-white border border-slate-300 text-slate-900 rounded-lg px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                    Address
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={testDriveForm.address}
+                    onChange={(e) => setTestDriveForm({ ...testDriveForm, address: e.target.value })}
+                    className="w-full bg-white border border-slate-300 text-slate-900 rounded-lg px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
                     Preferred Date
                   </label>
                   <input
                     type="date"
                     required
+                    min={new Date().toISOString().slice(0, 10)}
                     value={testDriveForm.preferredDate}
                     onChange={(e) =>
                       setTestDriveForm({ ...testDriveForm, preferredDate: e.target.value })
                     }
                     className="w-full bg-white border border-slate-300 text-slate-900 rounded-lg px-3.5 py-2.5 text-sm"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                    Preferred Time
+                  </label>
+                  <select
+                    required
+                    value={testDriveForm.preferredTime}
+                    onChange={(e) =>
+                      setTestDriveForm({ ...testDriveForm, preferredTime: e.target.value })
+                    }
+                    className="w-full bg-white border border-slate-300 text-slate-900 rounded-lg px-3.5 py-2.5 text-sm"
+                  >
+                    {['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'].map((time) => (
+                      <option key={time} value={time}>{time}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <button
@@ -533,6 +637,9 @@ export default function App() {
               </button>
             </form>
           )}
+        </div>
+        <div className="mt-12">
+          <TestDriveSchedule key={testDriveRefresh} />
         </div>
       </section>
 
