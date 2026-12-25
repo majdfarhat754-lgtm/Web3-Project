@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AccountMenu } from './Account.jsx'
 import { ListingActions } from './AddCar.jsx'
+import TestDriveSchedule from './TestDriveSchedule.jsx'
 import './MyCars.css'
 
 const statuses = { all: 'All cars', available: 'Available', rented: 'Rented', sold: 'Sold' }
@@ -107,6 +108,10 @@ export default function MyCars() {
           ))}
         </nav>
         {notice && <p className="my-notice" role="status">{notice}</p>}
+        <details className="mb-5">
+          <summary className="cursor-pointer font-semibold text-blue-700">Test drive schedule</summary>
+          <TestDriveSchedule />
+        </details>
         {!visible.length && <div className="my-empty">
           <h2>{cars.length ? 'No ' + statuses[filter].toLowerCase() + ' cars' : 'No cars listed yet'}</h2>
           {cars.length ? <button onClick={() => setFilter('all')}>Show all cars</button>

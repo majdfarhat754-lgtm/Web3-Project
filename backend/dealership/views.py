@@ -16,6 +16,7 @@ from .serializers import (
     OwnerCarSerializer,
     ListingSerializer,
     TestDriveRequestSerializer,
+    TestDriveScheduleSerializer,
     CustomerSerializer,
     SaleSerializer,
     RentalSerializer,
@@ -83,10 +84,16 @@ def manage_car(request, vin):
         transaction.on_commit(lambda: remove_unused_photo(previous), robust=True)
     return Response(OwnerCarSerializer(car, context={'request': request}).data)
 
-@api_view(['POST'])
+@never_cache
+@api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 @transaction.atomic
 def request_test_drive(request):
+    if request.method == 'GET':
+        drives = TestDrive.objects.select_related('car', 'customer', 'notification').order_by('drive_date')
+        if not request.user.is_staff:
+            drives = drives.filter(car__owner=request.user)
+        return Response(TestDriveScheduleSerializer(drives, many=True).data)
     serializer = TestDriveRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data

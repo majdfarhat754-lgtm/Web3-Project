@@ -98,7 +98,12 @@ class TransactionReceiptTests(APITestCase):
         url = '/api/account/cars/'
         self.assertEqual(self.client.get(url).json(), [])
         self.assertNotIn('test_drives', self.client.get('/api/cars/').json()[0])
+        self.assertEqual(self.client.get(reverse('test-drive')).json(), [])
         self.client.force_login(owner)
+        schedule = self.client.get(reverse('test-drive')).json()
+        self.assertEqual(len(schedule), 2)
+        self.assertEqual(schedule[1]['customer_name'], 'Sam Lee')
+        self.assertEqual(schedule[1]['scheduled_time'], '01:15 AM UTC+0200')
         rows = self.client.get(url).json()[0]['test_drives']
         self.assertEqual(rows[0], {'requester': 'Sam Lee', 'status': 'Upcoming',
                                    'requested_time': (start.date() + timedelta(days=1)).isoformat() + 'T01:15:00+02:00'})

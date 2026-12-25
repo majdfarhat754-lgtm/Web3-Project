@@ -7,7 +7,7 @@ from django.utils import timezone
 from PIL import Image, ImageOps
 from rest_framework import serializers
 from cars.models import Car
-from .models import Dealership, Customer, Sale, Rental, Receipt
+from .models import Dealership, Customer, Sale, Rental, Receipt, TestDrive
 
 class CarSerializer(serializers.ModelSerializer):
     can_manage = serializers.SerializerMethodField()
@@ -233,3 +233,54 @@ class ReceiptSerializer(serializers.ModelSerializer):
         if sale:
             return Receipt.create_for_sale(sale)
         return Receipt.create_for_rental(validated_data['rental'])
+
+
+class TestDriveScheduleSerializer(serializers.ModelSerializer):
+    car_name = serializers.SerializerMethodField()
+    customer_name = serializers.SerializerMethodField()
+    customer_email = serializers.SerializerMethodField()
+    customer_phone = serializers.SerializerMethodField()
+    scheduled_date = serializers.SerializerMethodField()
+    scheduled_time = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+
+    def get_car_name(self, obj):
+        return str(obj.car)
+
+    def get_customer_name(self, obj):
+        return getattr(obj.notification, 'full_name', str(obj.customer)) if hasattr(obj, 'notification') else str(obj.customer)
+
+    def get_customer_phone(self, obj):
+        return getattr(getattr(obj, 'notification', None), 'phone', obj.customer.phone)
+
+    def get_customer_email(self, obj):
+        return getattr(getattr(obj, 'notification', None), 'email', obj.customer.email)
+
+    def get_status(self, obj):
+        return 'Upcoming' if obj.drive_date > timezone.now() else 'Past'
+
+    def local_time(self, obj):
+        offset = getattr(getattr(obj, 'notification', None), 'utc_offset', 0)
+        return obj.drive_date.astimezone(fixed_timezone(timedelta(minutes=offset)))
+
+    def get_scheduled_date(self, obj):
+        return self.local_time(obj).strftime('%Y-%m-%d')
+
+    def get_scheduled_time(self, obj):
+        return self.local_time(obj).strftime('%I:%M %p UTC%z')
+
+    class Meta:
+        model = TestDrive
+        fields = [
+            'id',
+            'car',
+            'car_name',
+            'customer',
+            'customer_name',
+            'customer_email',
+            'customer_phone',
+            'drive_date',
+            'scheduled_date',
+            'scheduled_time',
+            'status',
+        ]
