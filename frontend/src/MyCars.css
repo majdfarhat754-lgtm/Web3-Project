@@ -1,0 +1,52 @@
+.my-cars { background:#f4f7fb; color:#132542; min-height:100dvh; color-scheme:light; }
+.my-cars > header { background:linear-gradient(120deg,#08182f,#123365); display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 5%; color:white; }
+.my-cars > header > a { font-size:16px; font-weight:600; }
+.my-cars .account-menu { position:static; min-width:0; }
+.my-cars main { max-width:1060px; margin:auto; padding:44px 5% 120px !important; }
+.my-cars h1 { color:#0a1f40; font-size:36px; font-weight:750; letter-spacing:-1px; margin:0 0 22px; }
+.my-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:24px; }
+.my-filters button { background:transparent; color:#4b6079; font-size:15px; padding:8px 12px; }
+.my-filters button[aria-pressed=true] { background:#1d56d8; color:white; }
+.my-filters span { margin-left:4px; opacity:.85; font-size:13px; }
+.my-vehicle,.my-empty { background:white; border:1px solid #dde5f0; border-radius:18px; box-shadow:0 4px 18px #17395a09; }
+.my-vehicle { display:flex; flex-wrap:wrap; gap:22px; padding:18px; align-items:center; margin-bottom:16px; }
+.rental-history,.no-rentals { flex-basis:100%; min-width:0; border-top:1px solid #e1e8f2; padding-top:14px; font-size:14px; }
+.no-rentals { color:#516378; }
+.rental-history summary { cursor:pointer; font-weight:650; color:#1d4ea7; }
+.rental-history ul { margin:12px 0 0; padding:0; list-style:none; }
+.rental-history li { display:grid; grid-template-columns:2fr 1.3fr 1.3fr 100px; align-items:center; gap:12px; padding:12px 16px; border-radius:10px; background:#f5f8fc; }
+.rental-history li + li { margin-top:6px; }
+.rental-history strong { overflow-wrap:anywhere; }
+.rental-history small { display:block; color:#52657f; font-size:12px; font-weight:500; }
+.rental-history span { justify-self:end; padding:3px 10px; font-size:12px; font-weight:650; background:#e4eaf1; color:#45576e; border-radius:20px; }
+.rental-history [data-state=Current] { background:#d6f7ea; color:#086049; }
+.rental-history [data-state=Upcoming] { background:#dfebff; color:#1648a7; }
+@media(max-width:650px) {
+  .rental-history li { grid-template-columns:1fr 1fr; }
+  .rental-history span { grid-column:2; grid-row:1; }
+}
+.my-vehicle > img { width:26%; aspect-ratio:1.48; border-radius:11px; object-fit:cover; }
+.my-details { flex:1; min-width:0; overflow-wrap:anywhere; }
+.my-details > span { font-size:12px; padding:4px 10px; background:#e9eff8; color:#375275; border-radius:20px; font-weight:650; }
+.my-details > span[data-status=available] { color:#086049; background:#d6f7ea; }
+.my-details > h2 { font-size:22px; margin:9px 0 5px; font-weight:700; }
+.my-details > p,.my-locked,.my-empty p { font-size:14px; color:#516378; }
+.my-prices { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:15px; margin-top:8px; }
+.my-vehicle .listing-actions { padding:0; max-width:190px; }
+.my-vehicle .listing-actions > span { display:none; }
+.my-locked { max-width:175px; }
+.my-empty { text-align:center; padding:56px 20px; }
+.my-empty button,.my-cars [role=alert] a { color:#1d56d8; }
+.my-notice { margin:0 0 12px; color:#086049; font-size:15px; }
+@media(max-width:780px) {
+  .my-vehicle { flex-wrap:wrap; gap:14px; }
+  .my-vehicle .listing-actions,.my-locked { width:100%; max-width:none; }
+  .my-vehicle .listing-actions > button { flex:1; }
+}
+@media(max-width:560px) {
+  .my-vehicle > img { width:100%; aspect-ratio:1.8; }
+  .my-filters { display:grid; grid-template-columns:1fr 1fr; }
+  .my-filters button { background:#e6edf7; }
+  .account-menu :is(a,button) { padding:8px 12px; font-size:14px; }
+  .my-cars .account-menu > span { display:none; }
+}

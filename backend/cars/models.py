@@ -1,6 +1,10 @@
+from django.conf import settings
 from django.db import models
 
 class Car(models.Model):
+    class Meta:
+        db_table = 'cars_inventory'
+
     CONDITION_CHOICES = [
         ('new', 'New'),
         ('used', 'Used'),
@@ -12,7 +16,11 @@ class Car(models.Model):
     ]
 
     vin = models.CharField(max_length=50, primary_key=True)
-    dealership = models.ForeignKey('dealership.Dealership', on_delete=models.CASCADE, related_name='cars')
+    dealership = models.ForeignKey('dealership.Dealership', on_delete=models.CASCADE, related_name='cars', null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                              related_name='listings', null=True, blank=True)
+    listing_type = models.CharField(max_length=4, default='both',
+                                    choices=[('sale', 'For sale'), ('rent', 'For rent'), ('both', 'Sale and rent')])
     make = models.CharField(max_length=100)
     model = models.CharField(max_length=100)
     year = models.PositiveIntegerField()

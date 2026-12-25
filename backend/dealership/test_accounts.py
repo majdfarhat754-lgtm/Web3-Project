@@ -1,0 +1,65 @@
+import re
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
+from django.test import Client, TestCase
+
+
+class AccountTests(TestCase):
+    root = '/api/account/'
+    details = {'name': 'Alex Smith', 'email': 'Alex@example.com'}
+    credentials = {'email': 'alex@example.com', 'password': 'tulip8!Springs42'}
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def post(self, action, **fields):
+        return self.client.post(self.root + action + '/', fields)
+
+    def start(self):
+        self.assertEqual(self.post('signup', **self.details).status_code, 200)
+        self.assertEqual(mail.outbox[0].to, ['alex@example.com'])
+        return re.search(r'\d{6}', mail.outbox[0].body).group()
+
+    @patch('dealership.accounts.secrets.randbelow', return_value=1234)
+    def test_verification_message(self, _random):
+        self.assertEqual(self.start(), '001234')
+        message = mail.outbox[0]
+        self.assertEqual(message.subject, 'Verify your email for AutoDrive')
+        self.assertTrue(message.from_email.startswith('AutoDrive Dealership <'))
+        self.assertTrue(message.body_contains('001234'))
+        self.assertTrue(message.body_contains('10 minutes'))
+        self.assertEqual(message.message().get_content_type(), 'multipart/alternative')
+        self.assertEqual(message.alternatives[0].mimetype, 'text/html')
+
+    def test_account_lifecycle(self):
+        code = self.start()
+        self.assertEqual(self.post('password', **self.credentials).status_code, 400)
+        self.assertFalse(User.objects.exists())
+        self.assertEqual(self.post('verify', code=code).status_code, 200)
+        self.assertEqual(self.post('password', password='123').status_code, 400)
+        self.assertEqual(self.post('password', **self.credentials).json()['name'], 'Alex Smith')
+        self.assertTrue(User.objects.get().check_password(self.credentials['password']))
+        self.assertEqual(self.client.get(self.root).json()['name'], 'Alex Smith')
+        self.assertIsNone(self.post('logout').json()['name'])
+        self.assertEqual(self.post('login', email=self.details['email'], password='wrong').status_code, 401)
+        self.assertEqual(self.post('login', **self.credentials).json()['name'], 'Alex Smith')
+
+    def test_expiry(self):
+        code = self.start()
+        with patch('dealership.accounts.time.time', return_value=9999999999):
+            self.assertEqual(self.post('verify', code=code).status_code, 400)
+
+    def test_limits(self):
+        code = self.start()
+        self.assertEqual(self.post('signup', **self.details).status_code, 429)
+        for _ in range(5):
+            self.assertEqual(self.post('verify', code='bad').status_code, 400)
+        self.assertEqual(self.post('verify', code=code).status_code, 400)
+
+    def test_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.post(self.root + 'login/').status_code, 403)

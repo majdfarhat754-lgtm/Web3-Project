@@ -334,17 +334,7 @@ button:disabled {
   cursor: not-allowed;
   transform: none;
 }
-#test-drive {
-  background: linear-gradient(180deg, #ffffff, #f5f8fc) !important;
-  padding-top: 75px !important;
-  padding-bottom: 75px !important;
-}
 
-#test-drive form {
-  border: 1px solid #e1e8f1 !important;
-  border-radius: 18px !important;
-  box-shadow: 0 12px 35px rgba(15, 23, 42, .06);
-}
 input,
 select,
 textarea {
@@ -378,10 +368,6 @@ textarea:focus {
     padding-bottom: 50px !important;
   }
 
-  #test-drive {
-    padding-top: 50px !important;
-    padding-bottom: 50px !important;
-  }
 
   main [class*="bg-white"][class*="rounded-2xl"][class*="border-slate-200"]:hover {
     transform: none;
@@ -396,7 +382,25 @@ textarea:focus {
     animation-duration: .01ms !important;
   }
 }
-main h2,
-#test-drive h2 {
+main h2 {
   color: #0f172a !important;
 }
+.vehicle-categories {
+  display: flex;
+  gap: 6px;
+  background: #e5ecf6;
+  padding: 5px;
+  border-radius: 14px;
+}
+.vehicle-categories button {
+  flex: 1;
+  min-width: 100px;
+  padding: 10px 20px;
+  background: white;
+  color: #183354;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.vehicle-categories button:hover { background: #f0f6ff; }
+.vehicle-categories button[aria-pressed=true] { background: #1d56d8; color: white; }
+.vehicle-categories button:first-child[aria-pressed=true] { background: #08796e; }

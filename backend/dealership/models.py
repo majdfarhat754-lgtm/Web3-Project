@@ -73,7 +73,7 @@ class Sale(models.Model):
 
 class Rental(models.Model):
     rental_id = models.AutoField(primary_key=True)
-    car = models.OneToOneField('cars.Car', on_delete=models.PROTECT, related_name='rental_record')
+    car = models.ForeignKey('cars.Car', on_delete=models.PROTECT, related_name='rentals')
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='rentals')
     start_date = models.DateField()
     end_date = models.DateField()
@@ -81,14 +81,10 @@ class Rental(models.Model):
     payment_method = models.CharField(max_length=50)
 
     def save(self, *args, **kwargs):
-        is_new = self.pk is None
         days = (self.end_date - self.start_date).days
         self.total_cost = self.car.rent_price_per_day * max(days, 1)
 
         super().save(*args, **kwargs)
-        if is_new:
-            self.car.status = 'rented'
-            self.car.save()
 
     def __str__(self):
         return f"Rental #{self.rental_id} - {self.customer}"
@@ -165,6 +161,29 @@ class TestDrive(models.Model):
 
     def __str__(self):
         return f"Test Drive: {self.customer} - {self.car} on {self.drive_date}"
+
+
+class OwnerNotification(models.Model):
+    recipient = models.EmailField()
+    full_name = models.CharField(max_length=301)
+    email = models.EmailField()
+    phone = models.CharField(max_length=30)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    retry_after = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class TestDriveNotification(OwnerNotification):
+    drive = models.OneToOneField(TestDrive, on_delete=models.CASCADE, related_name='notification')
+    utc_offset = models.SmallIntegerField(default=0)
+
+
+class RentalNotification(OwnerNotification):
+    rental = models.OneToOneField(Rental, on_delete=models.CASCADE, related_name='notification')
+    pickup = models.DateField()
+    due_back = models.DateField()
 
 
 class Service(models.Model):

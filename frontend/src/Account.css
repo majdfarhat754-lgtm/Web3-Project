@@ -1,0 +1,36 @@
+.account-menu {
+  position: absolute; top: 20px; right: 5%; max-width: 90%;
+  display: flex; align-items: center; gap: 14px; color: white;
+}
+.account-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.account-menu :is(button,a) {
+  color: white; background: #ffffff12; border: 1px solid #ffffff60;
+  padding: 9px 22px; border-radius: 10px; font-weight: 600; white-space: nowrap;
+}
+.account-menu :is(button,a):hover { background: #2563eb; }
+.account-page {
+  min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
+  background: radial-gradient(circle at 80% 20%, #193f80, transparent 45%), #08162e;
+  color: #172033; color-scheme: light; font-size: 16px;
+}
+.account-page section {
+  background: white; width: min(100%, 440px); padding: clamp(22px,5vw,40px);
+  border-radius: 22px; box-shadow: 0 24px 64px #0003; overflow-wrap: anywhere;
+}
+.account-page :is(a,button) { color: #1d4ed8; font-size: 15px; font-weight: 600; }
+.account-page h1 { font-size: 32px; margin: 24px 0; line-height: 1.15; letter-spacing: -1px; color: #0f2141; }
+.account-tabs { display: flex; background: #eef3fa; border-radius: 12px; padding: 4px; margin-bottom: 24px; }
+.account-tabs button { flex: 1; color: #475569; }
+.account-tabs [aria-pressed=true] { color: #174cc4; background: white; box-shadow: 0 2px 6px #10264a18; }
+.account-page form { display: grid; gap: 18px; }
+.account-page label { font-weight: 600; font-size: 15px; }
+.account-page input {
+  display: block; width: 100%; padding: 11px; border: 1px solid #bfcadd;
+  border-radius: 9px; margin-top: 6px; font-size: 16px; font-weight: 400; outline-color: #2563eb;
+}
+.account-page form button { background: #2563eb; color: white; padding: 13px; }
+.account-page form button:hover { background: #1d4ed8; }
+.account-page p { color: #475569; font-size: 15px; }
+.account-page [role=status] { color: #973218; }
+.account-page section > button { margin-top: 12px; }
+.account-page button:disabled { opacity: .65; }

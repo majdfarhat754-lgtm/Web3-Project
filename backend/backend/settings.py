@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -135,6 +136,20 @@ MAILERS = {
     },
 }
 
+
+if os.getenv('SMTP_HOST'):
+    DEFAULT_FROM_EMAIL = os.environ['SMTP_FROM']
+    MAILERS['default'] = {
+        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        'OPTIONS': {
+            'host': os.environ['SMTP_HOST'],
+            'port': int(os.getenv('SMTP_PORT', '587')),
+            'username': os.getenv('SMTP_USER'),
+            'password': os.getenv('SMTP_PASSWORD'),
+            'use_tls': True,
+            'timeout': 10,
+        },
+    }
 
 # CORS settings
 CORS_ALLOWED_ORIGINS = [
