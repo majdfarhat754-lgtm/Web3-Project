@@ -1,6 +1,27 @@
 # AutoDrive accounts
 
-Each localhost copy runs its own Django server and database. Cloning the repo does not connect that server to another developer's Gmail account.
+Each localhost copy runs its own Django server and database. Sign-up uses the project's shared email sender. Rental and test drive notifications still use local SMTP.
+
+## Run a collaborator's copy
+
+From the repository root with the project dependencies installed, stop the old Django server and run
+
+    git pull --ff-only origin main
+    python backend/manage.py migrate
+    python backend/manage.py runserver
+
+In another terminal run `cd frontend` and `npm.cmd run dev`. Open the Vite URL, select Login, and sign up. Request a fresh code and check the recipient's inbox and spam folder. No Gmail setup is needed for sign-up. The Django server needs internet access. If the shared service is unavailable, sign-up reports an error without printing a fallback code.
+
+## Shared sign-up sender (one-time setup by the project owner)
+
+1. Sign in to the sender's Google account and create a private project at [Apps Script](https://script.google.com/home/projects/create). Replace the contents of Code.gs with [the project script](shared-email/Code.gs) and save.
+2. No address list or script properties are required. The script generates the code and accepts a single recipient per request.
+3. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone** so localhost servers can make requests without a Google login. Authorize the mail permission and copy the deployed URL ending in `/exec`. If your Google administrator disables public web apps, this approach will not work on that account.
+4. Set `DEPLOYMENT_ID` in `backend/backend/verification_deployment.py` to the public ID between `/s/` and `/exec` and commit that setting. Keep app passwords out of Git. Collaborators can then pull and restart Django normally.
+
+The public endpoint sends only the fixed AutoDrive verification message. Anyone with its URL can request a code and consume the shared budget. Limits are one per minute and ten per UTC day per address, plus five per minute and fifty per UTC day across all recipients. Only the latest code works, for ten minutes and up to five guesses. People running their own Django copy control their own database and can modify local account rules.
+
+The remaining local verification options apply when the deployment ID is blank.
 
 ## Receive real emails on Windows
 

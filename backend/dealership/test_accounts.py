@@ -9,6 +9,7 @@ from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 
 
+@override_settings(VERIFICATION_DEPLOYMENT='')
 class AccountTests(TestCase):
     root = '/api/account/'
     details = {'name': 'Alex Smith', 'email': 'Alex@example.com'}
@@ -78,3 +79,28 @@ class AccountTests(TestCase):
     def test_csrf(self):
         client = Client(enforce_csrf_checks=True)
         self.assertEqual(client.post(self.root + 'login/').status_code, 403)
+
+    @override_settings(VERIFICATION_DEPLOYMENT='shared-test')
+    @patch('dealership.accounts.call_service')
+    def test_shared_sender(self, service):
+        service.side_effect = ['sent', 'incorrect', 'verified']
+        self.assertEqual(self.post('signup', **self.details).json()['delivery'], 'email')
+        data = self.client.session['signup']
+        self.assertNotIn('code', data)
+        service.assert_called_with('send', 'alex@example.com', data['challenge'])
+        self.assertEqual(self.post('verify', code='111111').status_code, 400)
+        self.assertEqual(self.post('password', **self.credentials).status_code, 400)
+        self.assertEqual(self.post('verify', code='123456').status_code, 200)
+        service.assert_called_with('verify', 'alex@example.com', data['challenge'], '123456')
+        self.assertEqual(self.post('password', **self.credentials).status_code, 200)
+        self.assertFalse(mail.outbox)
+
+    @override_settings(VERIFICATION_DEPLOYMENT='shared-test')
+    @patch('dealership.accounts.call_service')
+    def test_shared_sender_never_falls_back(self, service):
+        for result, status in [('denied', 400), ('limited', 429), ('unavailable', 503)]:
+            cache.clear()
+            service.return_value = result
+            self.assertEqual(self.post('signup', **self.details).status_code, status)
+            self.assertNotIn('signup', self.client.session)
+            self.assertFalse(mail.outbox)

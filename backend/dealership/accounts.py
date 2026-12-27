@@ -19,6 +19,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
+from .shared_verification import call_service
 
 
 CODE_MINUTES = 10
@@ -74,13 +75,27 @@ def signup(request):
         validate_email(email)
     except ValidationError:
         return error('Enter a valid email address.')
-    console = isinstance(mailers['default'], ConsoleBackend)
+    shared = bool(settings.VERIFICATION_DEPLOYMENT)
+    console = not shared and isinstance(mailers['default'], ConsoleBackend)
     if console and not settings.DEBUG:
         return error('Email delivery is not configured. Contact the site administrator.', 503)
     if limited('send', request.META['REMOTE_ADDR'], 20, 600) or limited('email', email, 1, 60):
         return error('Please wait before requesting another code.', 429)
     if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username=email).exists():
         return error('This email is already registered. Please sign in.')
+
+    if shared:
+        challenge = secrets.token_hex(32)
+        result = call_service('send', email, challenge)
+        if result == 'denied':
+            return error('Enter a single valid email address.', 400)
+        if result == 'limited':
+            return error('The shared sender has reached its limit. Please try again later.', 429)
+        if result != 'sent':
+            return error('The shared email service is unavailable. Try again in a minute.', 503)
+        request.session['signup'] = dict(name=name, email=email, challenge=challenge,
+                                         expires=time.time() + 60 * CODE_MINUTES, attempts=5)
+        return JsonResponse({'sent': True, 'delivery': 'email'})
 
     code = f'{secrets.randbelow(1000000):06d}'
     try:
@@ -105,16 +120,28 @@ def pending(request):
 @require_POST
 def verify(request):
     data = pending(request)
-    if not data or 'code' not in data:
+    if not data or data.get('verified'):
         return error('Request a new code to continue.')
-    if request.POST.get('code') != data['code']:
+    code = request.POST.get('code', '')
+    if 'challenge' in data:
+        result = call_service('verify', data['email'], data['challenge'], code)
+        if result in ('expired', 'denied'):
+            del request.session['signup']
+            return error('Request a new code to continue.')
+        if result not in ('verified', 'incorrect'):
+            return error('Cannot reach the email service. Please retry.', 503)
+        verified = result == 'verified'
+    else:
+        verified = code == data['code']
+    if not verified:
         data['attempts'] -= 1
         if not data['attempts']:
             del request.session['signup']
             return error('Too many attempts. Request a new code.')
         request.session.modified = True
         return error('Incorrect verification code.')
-    del data['code']
+    data.pop('code', None)
+    data.pop('challenge', None)
     data['verified'] = True
     request.session.modified = True
     return JsonResponse({'verified': True})

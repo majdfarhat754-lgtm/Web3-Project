@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from .verification_deployment import DEPLOYMENT_ID
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -128,6 +129,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 
 # Email
+VERIFICATION_DEPLOYMENT = os.getenv('VERIFICATION_DEPLOYMENT', DEPLOYMENT_ID).strip()
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 MAILERS = {
