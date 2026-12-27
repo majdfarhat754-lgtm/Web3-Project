@@ -49,6 +49,7 @@ const labels = { login: 'Sign in', signup: 'Send verification code', verify: 'Ve
 
 export function LoginPage() {
   const [step, setStep] = useState('login')
+  const [terminalCode, setTerminalCode] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
@@ -66,10 +67,12 @@ export function LoginPage() {
     const fields = action === 'signup' ? { name, email } :
       Object.fromEntries(new FormData(event.currentTarget))
     try {
-      await account(action, fields)
+      const result = await account(action, fields)
       if (action === 'signup') {
+        const consoleOnly = result.delivery === 'console'
+        setTerminalCode(consoleOnly)
         change('verify')
-        if (step === 'verify') setMessage('New code sent.')
+        if (step === 'verify') setMessage(consoleOnly ? 'New code printed in the Django terminal.' : 'New code sent.')
       } else if (action === 'verify') change('password')
       else {
         const params = new URLSearchParams(window.location.search)
@@ -88,7 +91,7 @@ export function LoginPage() {
   return <div className="account-page">
     <section aria-label="AutoDrive account">
       <a href="/">← AutoDrive Dealership</a>
-      <h1>{login ? 'Welcome back' : step === 'verify' ? 'Check your email' :
+      <h1>{login ? 'Welcome back' : step === 'verify' ? (terminalCode ? 'Check the Django terminal' : 'Check your email') :
         step === 'password' ? 'Choose a password' : 'Create an account'}</h1>
       <div className="account-tabs">
         <button disabled={busy} aria-pressed={login} onClick={() => change('login')}>Sign in</button>
@@ -100,7 +103,8 @@ export function LoginPage() {
         {(login || step === 'signup') && <label>Email<input type="email" name="email" required
           autoComplete="email" maxLength={150} value={email} onChange={e => setEmail(e.target.value)} /></label>}
         {step === 'verify' && <>
-          <p>Enter the six-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.</p>
+          {terminalCode ? <p>Local development mode is on. No email was sent. Find the six-digit code for <strong>{email}</strong> in the terminal running Django. It expires in 10 minutes.</p>
+            : <p>Enter the six-digit code sent to <strong>{email}</strong>. Check Spam if needed. It expires in 10 minutes.</p>}
           <label>Verification code<input name="code" inputMode="numeric" autoComplete="one-time-code"
             pattern="[0-9]{6}" maxLength={6} required /></label>
         </>}
@@ -110,7 +114,7 @@ export function LoginPage() {
         {message && <p role="status">{message}</p>}
         <button disabled={busy} type="submit">{busy ? 'Please wait…' : labels[step]}</button>
       </form>
-      {step === 'verify' && <button disabled={busy} onClick={e => submit(e, 'signup')}>Resend code</button>}
+      {step === 'verify' && <button disabled={busy} onClick={e => submit(e, 'signup')}>{terminalCode ? 'Generate new code' : 'Resend code'}</button>}
       {['verify','password'].includes(step) && <button disabled={busy} onClick={() => change('signup')}>Start over</button>}
     </section>
   </div>

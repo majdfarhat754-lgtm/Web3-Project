@@ -1,10 +1,12 @@
 import re
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 
 class AccountTests(TestCase):
@@ -34,6 +36,19 @@ class AccountTests(TestCase):
         self.assertTrue(message.body_contains('10 minutes'))
         self.assertEqual(message.message().get_content_type(), 'multipart/alternative')
         self.assertEqual(message.alternatives[0].mimetype, 'text/html')
+
+    @override_settings(DEBUG=True, MAILERS={'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}})
+    def test_terminal_code_on_localhost(self):
+        with redirect_stdout(StringIO()) as terminal, patch('dealership.accounts.secrets.randbelow', return_value=123456):
+            response = self.post('signup', **self.details)
+        self.assertEqual(response.json(), {'sent': False, 'delivery': 'console'})
+        self.assertIn('123456', terminal.getvalue())
+        self.assertEqual(self.post('verify', code='123456').status_code, 200)
+
+    @override_settings(DEBUG=False, MAILERS={'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}})
+    def test_no_console_codes_outside_development(self):
+        self.assertEqual(self.post('signup', **self.details).status_code, 503)
+        self.assertNotIn('signup', self.client.session)
 
     def test_account_lifecycle(self):
         code = self.start()

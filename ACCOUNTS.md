@@ -1,5 +1,20 @@
 # AutoDrive accounts
 
+Each localhost copy runs its own Django server and database. Cloning the repo does not connect that server to another developer's Gmail account.
+
+## Receive real emails on Windows
+
+Start from the repository root with the project's Python dependencies installed. Stop any existing Django server on port 8000 with Ctrl+C. Run these commands in PowerShell.
+
+    python backend/manage.py migrate
+    .\Start-Gmail.ps1
+
+Enter your own Gmail address and a [Google app password](https://myaccount.google.com/apppasswords) for the sender account. Google requires two-step verification for app passwords. Keep the window open after Gmail connects. The script starts Django itself. Never share app passwords or commit them.
+
+In another terminal run `cd frontend` and `npm.cmd run dev`. Open the Vite URL and request a fresh code. Check the recipient's Spam folder if needed. A code generated before the restart will not be sent retroactively.
+
+## Test locally without email
+
 Apply the database migrations from WEB3 before starting the updated app.
 
     python backend/manage.py migrate

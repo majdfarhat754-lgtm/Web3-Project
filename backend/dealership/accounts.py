@@ -9,7 +9,8 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
+from django.core.mail import mailers, send_mail
+from django.core.mail.backends.console import EmailBackend as ConsoleBackend
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -73,6 +74,9 @@ def signup(request):
         validate_email(email)
     except ValidationError:
         return error('Enter a valid email address.')
+    console = isinstance(mailers['default'], ConsoleBackend)
+    if console and not settings.DEBUG:
+        return error('Email delivery is not configured. Contact the site administrator.', 503)
     if limited('send', request.META['REMOTE_ADDR'], 20, 600) or limited('email', email, 1, 60):
         return error('Please wait before requesting another code.', 429)
     if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username=email).exists():
@@ -87,7 +91,7 @@ def signup(request):
         return error('Email delivery failed. Try again in a minute.', 503)
     request.session['signup'] = dict(name=name, email=email, code=code,
                                      expires=time.time() + 60 * CODE_MINUTES, attempts=5)
-    return JsonResponse({'sent': True})
+    return JsonResponse({'sent': not console, 'delivery': 'console' if console else 'email'})
 
 
 def pending(request):
