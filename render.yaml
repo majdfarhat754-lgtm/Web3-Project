@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: autodrive-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: gunicorn backend.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 90
+    healthCheckPath: /api/cars/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.17"
+      - key: DJANGO_SETTINGS_MODULE
+        value: backend.production
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: PGHOST
+        value: aws-1-ap-southeast-1.pooler.supabase.com
+      - key: PGUSER
+        value: autodrive.zjbldofaeekziikojlpw
+      - key: PGPASSWORD
+        sync: false

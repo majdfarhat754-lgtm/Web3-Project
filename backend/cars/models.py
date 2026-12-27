@@ -34,3 +34,8 @@ class Car(models.Model):
 
     def __str__(self):
         return f"{self.year} {self.make} {self.model} [VIN: {self.vin}]"
+
+
+class CarPhoto(models.Model):
+    name = models.CharField(max_length=255, primary_key=True)
+    content = models.BinaryField()

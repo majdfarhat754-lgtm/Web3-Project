@@ -44,3 +44,6 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+else:
+    from cars.storage import photo
+    urlpatterns += [path('media/<path:name>', photo, name='car-photo')]

@@ -8,6 +8,7 @@ from rest_framework.decorators import api_view, permission_classes, authenticati
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, SAFE_METHODS
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 from cars.models import Car
 from .models import Customer, Sale, Rental, Receipt, TestDrive, TestDriveNotification, RentalNotification
 from .notifications import notify_owner, owner_email
@@ -94,6 +95,7 @@ def request_test_drive(request):
         if not request.user.is_staff:
             drives = drives.filter(car__owner=request.user)
         return Response(TestDriveScheduleSerializer(drives, many=True).data)
+    Car.objects.select_for_update().filter(pk=request.data.get('car')).first()
     serializer = TestDriveRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
@@ -119,41 +121,66 @@ def request_test_drive(request):
     return Response({'requested': True, 'owner_contact_available': bool(recipient)}, status=201)
 
 
+def check_email(user, email):
+    if not user.is_staff and (not user.email or user.email.lower() != email.lower()):
+        raise PermissionDenied('Use your signed-in email address.')
+
+
 class CustomerViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return self.queryset.all()
+        if not user.email or self.request.method not in SAFE_METHODS:
+            return self.queryset.none()
+        return self.queryset.filter(email__iexact=user.email)
+
+    def create(self, request, *args, **kwargs):
+        check_email(request.user, str(request.data.get('email', '')).strip())
+        return super().create(request, *args, **kwargs)
+
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
 
-class SaleViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
-    queryset = Sale.objects.all()
-    serializer_class = SaleSerializer
-
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
-            sale = serializer.save()
-            receipt = Receipt.create_for_sale(sale)
-        return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
-
-
-class RentalViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
-    queryset = Rental.objects.all()
-    serializer_class = RentalSerializer
-
+class CustomerTransactionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if user.is_staff:
             return super().get_queryset()
         if not user.email or self.request.method not in SAFE_METHODS:
-            return Rental.objects.none()
+            return self.queryset.none()
         return super().get_queryset().filter(customer__email__iexact=user.email)
 
+
+class SaleViewSet(CustomerTransactionViewSet):
+    permission_classes = [IsAuthenticated]
+    queryset = Sale.objects.all()
+    serializer_class = SaleSerializer
+
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
         with transaction.atomic():
+            Car.objects.select_for_update().filter(pk=request.data.get('car')).first()
+            serializer = self.get_serializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            check_email(request.user, serializer.validated_data['customer'].email)
+            sale = serializer.save()
+            receipt = Receipt.create_for_sale(sale)
+        return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
+class RentalViewSet(CustomerTransactionViewSet):
+    permission_classes = [IsAuthenticated]
+    queryset = Rental.objects.all()
+    serializer_class = RentalSerializer
+
+    def create(self, request, *args, **kwargs):
+        with transaction.atomic():
+            Car.objects.select_for_update().filter(pk=request.data.get('car')).first()
+            serializer = self.get_serializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            check_email(request.user, serializer.validated_data['customer'].email)
             try:
                 rental = serializer.save()
             except IntegrityError as exc:
@@ -176,24 +203,31 @@ class RentalViewSet(viewsets.ModelViewSet):
 
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def create_receipt(request):
     serializer = ReceiptSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    record = serializer.validated_data.get('sale') or serializer.validated_data['rental']
+    check_email(request.user, record.customer.email)
     receipt = serializer.save()
     return Response(ReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def receipt_detail(request, receipt_number):
     receipt = get_object_or_404(Receipt, receipt_number=receipt_number)
+    check_email(request.user, receipt.customer_email)
     return Response(ReceiptSerializer(receipt).data)
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def lookup_customer(request):
     email = request.query_params.get('email', '').strip()
     if not email:
         return Response({'error': 'Email parameter is required'}, status=status.HTTP_400_BAD_REQUEST)
+    check_email(request.user, email)
     try:
         customer = Customer.objects.get(email__iexact=email)
         return Response(CustomerSerializer(customer).data)

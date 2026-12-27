@@ -16,7 +16,7 @@ from .notifications import notify_owner
 
 class TransactionReceiptTests(APITestCase):
     def setUp(self):
-        self.client.force_login(User.objects.create_user(username='buyer'))
+        self.client.force_login(User.objects.create_user(username='buyer', email='taylor@example.com'))
         dealership = Dealership.objects.create(
             name='AutoDrive',
             phone='555-0100',
@@ -138,6 +138,14 @@ class TransactionReceiptTests(APITestCase):
         self.car.refresh_from_db()
         self.assertEqual(self.car.status, 'available')
         self.assertFalse(Receipt.objects.exists())
+
+    def test_customer_privacy(self):
+        self.client.force_login(User.objects.create_user(username='other', email='other@example.com'))
+        self.assertEqual(self.client.get('/api/customers/').json(), [])
+        self.assertEqual(self.client.get('/api/lookup_customer/', {'email': self.customer.email}).status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/customers/{self.customer.pk}/').status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/customers/').status_code, 403)
 
     def test_sale_creation_returns_and_persists_receipt(self):
         response = self.client.post(
